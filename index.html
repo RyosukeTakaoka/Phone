@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0d12">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ひそひそ電話">
+<title>ひそひそ電話</title>
+<style>
+  /* 暗い部屋で画面の光が目立たないよう、全体を暗めの配色にしています */
+  :root {
+    --bg: #0b0d12; --panel: #151922; --panel2: #1d2330; --line: #2a3140;
+    --text: #d9dee8; --muted: #8a93a6; --accent: #6c8cff; --accent2: #3a4f99;
+    --mine: #2f3f78; --theirs: #232a38; --danger: #b8505a; --ok: #4fae7f;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif; }
+  body { display: flex; flex-direction: column; height: 100dvh;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  button { font: inherit; color: inherit; background: var(--panel2); border: 1px solid var(--line);
+    border-radius: 12px; padding: 10px 14px; cursor: pointer; }
+  button:active { transform: scale(0.97); }
+  button.primary { background: var(--accent2); border-color: var(--accent); }
+  button.danger { background: #3a1f24; border-color: var(--danger); }
+  input { font: inherit; font-size: 16px; color: var(--text); background: var(--panel2);
+    border: 1px solid var(--line); border-radius: 12px; padding: 12px; width: 100%; }
+  .hidden { display: none !important; }
+
+  /* ===== 入室画面 ===== */
+  #setup { flex: 1; overflow-y: auto; padding: 20px; max-width: 520px; width: 100%; margin: 0 auto; }
+  h1 { font-size: 24px; margin: 8px 0 4px; }
+  .sub { color: var(--muted); font-size: 14px; margin-bottom: 20px; line-height: 1.6; }
+  label.ttl { display: block; font-size: 14px; color: var(--muted); margin: 16px 0 6px; }
+  .row { display: flex; gap: 8px; }
+  .modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .mode { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 6px; }
+  .mode .ic { font-size: 26px; }
+  .mode small { color: var(--muted); font-size: 11px; line-height: 1.3; text-align: center; }
+  .mode.sel { background: var(--accent2); border-color: var(--accent); }
+  .mode.sel small { color: var(--text); }
+  .note { background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    padding: 12px; font-size: 13px; color: var(--muted); line-height: 1.7; margin-top: 18px; }
+  #joinBtn { width: 100%; margin-top: 20px; padding: 16px; font-size: 18px; }
+  #setupErr { color: #ff9aa4; margin-top: 10px; font-size: 14px; }
+
+  /* ===== 通話画面 ===== */
+  #room { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  #topbar { display: flex; align-items: center; gap: 8px; padding: 8px 10px;
+    background: var(--panel); border-bottom: 1px solid var(--line); }
+  #status { flex: 1; font-size: 14px; line-height: 1.3; min-width: 0; }
+  #status .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+    background: #a68a3a; margin-right: 6px; vertical-align: middle; }
+  #status.on .dot { background: var(--ok); }
+  #partnerMode { font-size: 12px; color: var(--muted); }
+  #topbar button { padding: 8px 10px; font-size: 14px; }
+
+  #videos { position: relative; background: #000; display: none; flex: 0 0 auto; }
+  #videos.show { display: block; }
+  #remoteVideo { width: 100%; max-height: 42vh; display: block; object-fit: contain; background: #000; }
+  #remoteVideo.hidden + #localVideo { position: static; }
+  #localVideo { position: absolute; right: 8px; bottom: 8px; width: 28%; max-width: 140px;
+    border-radius: 10px; border: 1px solid var(--line); background: #000; transform: scaleX(-1); }
+  #localVideo.back { transform: none; }
+  #videos.selfonly #localVideo { position: static; display: block; margin: 8px auto; width: 40%; }
+
+  #controls { display: flex; gap: 6px; padding: 8px 10px; flex-wrap: wrap;
+    border-bottom: 1px solid var(--line); background: var(--bg); }
+  #controls .seg { display: flex; gap: 4px; }
+  #controls button { padding: 8px 10px; font-size: 14px; }
+  #controls .seg button.sel { background: var(--accent2); border-color: var(--accent); }
+  #listenBtn.on { background: #1f3a2e; border-color: var(--ok); }
+  #micBtn.off { background: #3a1f24; border-color: var(--danger); }
+
+  #earBanner { margin: 8px 10px 0; padding: 12px; border-radius: 12px; background: #1c2a3f;
+    border: 1px solid var(--accent); font-size: 14px; line-height: 1.6; }
+  #earBanner button { margin-top: 8px; width: 100%; }
+
+  #chat { flex: 1; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+  .msg { max-width: 80%; padding: 8px 12px; border-radius: 16px; line-height: 1.5;
+    white-space: pre-wrap; word-break: break-word; font-size: 16px; }
+  .msg.mine { align-self: flex-end; background: var(--mine); border-bottom-right-radius: 4px; }
+  .msg.theirs { align-self: flex-start; background: var(--theirs); border-bottom-left-radius: 4px; }
+  .msg time { display: block; font-size: 10px; color: var(--muted); margin-top: 2px; }
+  .sys { align-self: center; font-size: 12px; color: var(--muted); padding: 2px 8px; text-align: center; }
+  #typing { font-size: 12px; color: var(--muted); padding: 0 12px; height: 16px; }
+
+  #chips { display: flex; gap: 6px; overflow-x: auto; padding: 4px 10px; }
+  #chips button { flex: 0 0 auto; padding: 6px 12px; border-radius: 999px; font-size: 14px; }
+  #composer { display: flex; gap: 8px; padding: 8px 10px 10px; background: var(--panel);
+    border-top: 1px solid var(--line); }
+  #composer button { flex: 0 0 auto; }
+</style>
+</head>
+<body>
+
+<!-- ================= 入室画面 ================= -->
+<section id="setup">
+  <h1>🤫 ひそひそ電話</h1>
+  <div class="sub">となりで家族が寝ていても大丈夫。<br>着信音・通知音は<strong>一切鳴りません</strong>。</div>
+
+  <label class="ttl" for="nameIn">あなたの名前</label>
+  <input id="nameIn" maxlength="20" placeholder="例:たろう" autocomplete="off">
+
+  <label class="ttl" for="roomIn">合言葉(2人で同じものを入れてね)</label>
+  <div class="row">
+    <input id="roomIn" maxlength="40" placeholder="例:yoru-1208" autocomplete="off" autocapitalize="off">
+    <button id="randBtn" type="button" title="ランダムに作る">🎲</button>
+  </div>
+
+  <label class="ttl">あなたの参加のしかた(あとで変えられます)</label>
+  <div class="modes" id="modePick">
+    <button type="button" class="mode sel" data-mode="text"><span class="ic">💬</span>文字<small>声は出さない<br>相手の声はイヤホンで</small></button>
+    <button type="button" class="mode" data-mode="voice"><span class="ic">📞</span>電話<small>声で話す</small></button>
+    <button type="button" class="mode" data-mode="video"><span class="ic">📹</span>ビデオ<small>顔を見て話す</small></button>
+  </div>
+
+  <div class="note">
+    🎧 <b>文字</b>を選んだ人は、マイクを使いません(あなたの声は相手に届きません)。<br>
+    相手の声は、あなたが「声を聞く」ボタンを押すまで再生されません。<br>
+    <b>イヤホンをつけてから</b>押してください。
+  </div>
+
+  <button id="joinBtn" class="primary" type="button">入る</button>
+  <div id="setupErr"></div>
+</section>
+
+<!-- ================= 通話画面 ================= -->
+<section id="room" class="hidden">
+  <div id="topbar">
+    <div id="status"><span class="dot"></span><span id="statusText">相手を待っています…</span><br><span id="partnerMode"></span></div>
+    <button id="shareBtn" type="button">🔗 招待</button>
+    <button id="leaveBtn" type="button" class="danger">退出</button>
+  </div>
+
+  <div id="videos">
+    <video id="remoteVideo" playsinline autoplay muted class="hidden"></video>
+    <video id="localVideo" playsinline autoplay muted class="hidden"></video>
+  </div>
+
+  <div id="controls">
+    <div class="seg" id="modeSeg">
+      <button type="button" data-mode="text">💬 文字</button>
+      <button type="button" data-mode="voice">📞 電話</button>
+      <button type="button" data-mode="video">📹 ビデオ</button>
+    </div>
+    <button id="listenBtn" type="button">🎧 声を聞く: OFF</button>
+    <button id="micBtn" type="button" class="hidden">🎙️ マイク ON</button>
+    <button id="flipBtn" type="button" class="hidden">🔄</button>
+  </div>
+
+  <div id="earBanner" class="hidden">
+    🎧 相手は声で話しています。<br>
+    <b>イヤホン(ヘッドホン)をつけてから</b>下のボタンを押してね。
+    <button id="earOkBtn" type="button" class="primary">イヤホンOK!相手の声を聞く</button>
+  </div>
+
+  <!-- 相手の声はこの要素だけから再生します -->
+  <audio id="remoteAudio" playsinline autoplay muted></audio>
+
+  <div id="chat"></div>
+  <div id="typing"></div>
+  <div id="chips"></div>
+  <form id="composer" autocomplete="off">
+    <input id="msgIn" placeholder="メッセージ" enterkeyhint="send">
+    <button type="submit" class="primary">送信</button>
+  </form>
+</section>
+
+<script src="vendor/peerjs.min.js"></script>
+<script>
+"use strict";
+/* =====================================================================
+   ひそひそ電話
+   - 2人が同じ「合言葉」を入れると、ブラウザ同士が直接つながります(WebRTC)。
+   - 相手探しの仲介には PeerJS の無料サーバーを使っています。
+   - このページは「着信音」「通知音」などの効果音を一切持っていません。
+   - 文字モードではマイクを一切使いません。
+   ===================================================================== */
+
+const $ = (id) => document.getElementById(id);
+const APP = "hisohiso-v1";
+
+// 通信の中継設定(PeerJS の無料 STUN/TURN サーバー)
+const ICE = {
+  iceServers: [
+    { urls: "stun:stun.l.google.com:19302" },
+    { urls: ["turn:eu-0.turn.peerjs.com:3478", "turn:us-0.turn.peerjs.com:3478"],
+      username: "peerjs", credential: "peerjsp" },
+  ],
+};
+// テスト用に PeerJS の接続先を差し替えられるようにしておく(普段は使わない)
+const PEER_OPTS = Object.assign({ config: ICE, debug: 1 }, window.__PEER_OPTS || {});
+
+// ---------------- 状態 ----------------
+let myName = "";
+let room = "";
+let myMode = "text";        // "text" | "voice" | "video"
+let partnerMode = null;
+let partnerName = "";
+let peer = null;            // PeerJS の Peer
+let myNum = 0;              // 1 = 先に入った人, 2 = 後から入った人
+let conn = null;            // 相手とのデータ通信(文字・合図用)
+let pc = null;              // 音声・映像用の RTCPeerConnection
+let pcId = null;
+let audioTx = null, videoTx = null;
+let localStream = null;
+let micOn = true;
+let listenOn = false;       // 相手の声を再生するか
+let facing = "user";
+let lastSeen = 0;
+let pendingCands = [];
+let retryTimer = null;
+let unread = 0;
+let left = false;
+let wakeLock = null;
+
+// ---------------- ちょっとした道具 ----------------
+function hashRoom(s) {
+  // 合言葉(日本語OK)を、PeerJS で使える英数字のIDに変換する
+  let h1 = 0x811c9dc5, h2 = 0x01000193;
+  for (const ch of s) {
+    const c = ch.codePointAt(0);
+    h1 = Math.imul(h1 ^ c, 16777619) >>> 0;
+    h2 = Math.imul(h2 + c, 2246822519) >>> 0;
+    h2 = (h2 ^ (h2 >>> 13)) >>> 0;
+  }
+  return h1.toString(16).padStart(8, "0") + h2.toString(16).padStart(8, "0");
+}
+const idFor = (n) => `${APP}-${hashRoom(room)}-${n}`;
+const fmtTime = (ts) => new Date(ts).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
+const MODE_LABEL = { text: "💬 文字で参加中", voice: "📞 電話で参加中", video: "📹 ビデオで参加中" };
+const MODE_NAME = { text: "文字", voice: "電話", video: "ビデオ" };
+
+function send(obj) {
+  if (conn && conn.open) {
+    try { conn.send(obj); } catch (e) { console.warn(e); }
+  }
+}
+
+// ---------------- 入室画面 ----------------
+$("nameIn").value = localStorage.getItem(APP + "-name") || "";
+const hashRoomParam = new URLSearchParams(location.hash.slice(1)).get("room");
+$("roomIn").value = hashRoomParam || localStorage.getItem(APP + "-room") || "";
+const savedMode = localStorage.getItem(APP + "-mode");
+if (savedMode) pickSetupMode(savedMode);
+
+function pickSetupMode(m) {
+  myMode = m;
+  document.querySelectorAll("#modePick .mode").forEach((b) => b.classList.toggle("sel", b.dataset.mode === m));
+}
+$("modePick").addEventListener("click", (e) => {
+  const b = e.target.closest(".mode");
+  if (b) pickSetupMode(b.dataset.mode);
+});
+$("randBtn").onclick = () => {
+  const words = "abcdefghjkmnpqrstuvwxyz23456789";
+  let s = "";
+  for (let i = 0; i < 8; i++) s += words[Math.floor(Math.random() * words.length)];
+  $("roomIn").value = s;
+};
+$("joinBtn").onclick = join;
+
+async function join() {
+  myName = $("nameIn").value.trim() || "ななし";
+  room = $("roomIn").value.trim();
+  $("setupErr").textContent = "";
+  if (room.length < 4) { $("setupErr").textContent = "合言葉は4文字以上にしてね(他の人とかぶらないように)。"; return; }
+  localStorage.setItem(APP + "-name", myName);
+  localStorage.setItem(APP + "-room", room);
+  localStorage.setItem(APP + "-mode", myMode);
+  history.replaceState(null, "", "#room=" + encodeURIComponent(room));
+
+  // iPhone で音を鳴らす許可を、このタップ(ユーザー操作)の間にもらっておく
+  unlockAudio();
+
+  $("joinBtn").disabled = true;
+  $("joinBtn").textContent = "準備中…";
+
+  // 先にマイク/カメラを用意(文字モードなら何もしない)
+  const ok = await prepareLocalMedia(myMode);
+  if (!ok) myMode = "text";
+
+  $("setup").classList.add("hidden");
+  $("room").classList.remove("hidden");
+  listenOn = myMode !== "text";
+  updateUI();
+  sysMsg("合言葉「" + room + "」の部屋に入りました。着信音・通知音は鳴りません。");
+  keepScreenOn();
+  startPeer();
+}
+
+function unlockAudio() {
+  const a = $("remoteAudio");
+  a.muted = true;               // 無音のまま再生開始だけしておく
+  a.play().catch(() => {});
+}
+
+// ---------------- 相手探し(PeerJS) ----------------
+function openPeer(n) {
+  return new Promise((resolve, reject) => {
+    const p = new Peer(idFor(n), PEER_OPTS);
+    let done = false;
+    p.once("open", () => { done = true; resolve(p); });
+    p.on("error", (e) => {
+      if (!done) { done = true; p.destroy(); reject(e); }
+      else onPeerError(p, e);
+    });
+  });
+}
+
+async function startPeer(attempt = 0) {
+  if (left) return;
+  setStatus("サーバーに接続中…");
+  try {
+    try {
+      peer = await openPeer(1); myNum = 1;
+    } catch (e) {
+      if (e.type !== "unavailable-id") throw e;
+      peer = await openPeer(2); myNum = 2;
+    }
+  } catch (e) {
+    if (e.type === "unavailable-id") {
+      // 2つとも使用中 = 前の接続がサーバーに残っている(数十秒で消えます)
+      setStatus("前の接続が残っています。少し待っています…(" + (attempt + 1) + ")");
+      if (attempt < 30) setTimeout(() => startPeer(attempt + 1), 5000);
+      else setStatus("この合言葉の部屋はいっぱいです。別の合言葉を使ってね。");
+      return;
+    }
+    console.error(e);
+    setStatus("サーバーにつながりません。電波を確認してね。再試行中…");
+    setTimeout(() => startPeer(attempt + 1), 4000);
+    return;
+  }
+
+  peer.on("connection", (c) => setupConn(c));
+  peer.on("disconnected", () => {
+    if (!left && peer && !peer.destroyed) setTimeout(() => { try { peer.reconnect(); } catch (_) {} }, 1500);
+  });
+  setStatus("相手を待っています…");
+  if (myNum === 2) connectToHost();
+}
+
+function onPeerError(p, e) {
+  console.warn("peer error", e.type, e);
+  if (e.type === "peer-unavailable") {
+    // 相手(先に入った人)がまだいない → 少ししたらもう一度
+    scheduleRetry();
+  }
+}
+
+function scheduleRetry() {
+  if (left || myNum !== 2) return;
+  clearTimeout(retryTimer);
+  retryTimer = setTimeout(connectToHost, 3000);
+}
+
+function connectToHost() {
+  if (left || !peer || peer.destroyed) return;
+  if (conn && conn.open) return;
+  if (peer.disconnected) { try { peer.reconnect(); } catch (_) {} scheduleRetry(); return; }
+  const c = peer.connect(idFor(1), { reliable: true, serialization: "json" });
+  setupConn(c);
+  // 8秒つながらなければやり直す
+  setTimeout(() => { if (!c.open) { try { c.close(); } catch (_) {} scheduleRetry(); } }, 8000);
+}
+
+function setupConn(c) {
+  c.on("open", () => {
+    const old = conn;
+    conn = c;
+    if (old && old !== c) { try { old.close(); } catch (_) {} }
+    lastSeen = Date.now();
+    onConnected();
+  });
+  c.on("data", (d) => { lastSeen = Date.now(); enqueue(d); });
+  c.on("close", () => { if (conn === c) onDisconnected(); });
+  c.on("error", (e) => console.warn("conn error", e));
+}
+
+function onConnected() {
+  clearTimeout(retryTimer);
+  setStatus("つながりました!", true);
+  send({ t: "hello", name: myName, mode: myMode });
+  if (myNum === 1) startCall();   // 先に入った人が音声・映像の接続を始める
+}
+
+function onDisconnected() {
+  conn = null;
+  closePC();
+  partnerMode = null;
+  sysMsg((partnerName || "相手") + "さんが抜けました。戻ってくるのを待っています。");
+  setStatus("相手を待っています…");
+  updateUI();
+  if (myNum === 2) scheduleRetry();
+}
+
+// 相手が急に消えた(電池切れなど)ときに気づくための合図
+setInterval(() => {
+  if (!conn || !conn.open) return;
+  send({ t: "ping" });
+  if (Date.now() - lastSeen > 25000) { try { conn.close(); } catch (_) {} if (conn) onDisconnected(); }
+}, 5000);
+
+// ---------------- 受け取ったデータの処理 ----------------
+let chain = Promise.resolve();
+function enqueue(d) { chain = chain.then(() => handle(d)).catch((e) => console.error(e)); }
+
+async function handle(d) {
+  if (!d || typeof d !== "object") return;
+  switch (d.t) {
+    case "hello":
+      partnerName = String(d.name || "相手").slice(0, 20);
+      partnerMode = d.mode;
+      sysMsg(partnerName + "さんが来ました(" + MODE_LABEL[partnerMode] + ")");
+      updateUI();
+      break;
+    case "mode":
+      partnerMode = d.mode;
+      sysMsg(partnerName + "さんが「" + MODE_NAME[partnerMode] + "」に切り替えました");
+      updateUI();
+      break;
+    case "chat":
+      addMsg(String(d.text).slice(0, 2000), false, d.ts || Date.now());
+      $("typing").textContent = "";
+      break;
+    case "typing":
+      showTyping();
+      break;
+    case "desc":
+      await onRemoteDesc(d);
+      break;
+    case "cand":
+      if (d.pcId !== pcId || !pc) return;
+      if (!pc.remoteDescription) pendingCands.push(d.c);
+      else await pc.addIceCandidate(d.c).catch((e) => console.warn(e));
+      break;
+  }
+}
+
+// ---------------- 音声・映像(WebRTC) ----------------
+function makePC(id) {
+  closePC();
+  pcId = id;
+  pendingCands = [];
+  pc = new RTCPeerConnection(ICE);
+  const myPc = pc;
+  pc.onicecandidate = (e) => { if (e.candidate && pc === myPc) send({ t: "cand", pcId: id, c: e.candidate.toJSON() }); };
+  pc.ontrack = (e) => {
+    if (e.track.kind === "audio") {
+      $("remoteAudio").srcObject = new MediaStream([e.track]);
+      applyListen();
+    } else {
+      $("remoteVideo").srcObject = new MediaStream([e.track]);
+      $("remoteVideo").play().catch(() => {});
+    }
+  };
+  pc.onconnectionstatechange = () => {
+    if (pc !== myPc) return;
+    const s = pc.connectionState;
+    if (s === "failed" && myNum === 1) restartIce();
+    updateUI();
+  };
+}
+
+function closePC() {
+  if (pc) { try { pc.close(); } catch (_) {} }
+  pc = null; audioTx = null; videoTx = null;
+  $("remoteAudio").srcObject = null;
+  $("remoteVideo").srcObject = null;
+}
+
+// 先に入った人(myNum=1)が呼ぶ
+async function startCall() {
+  makePC(Math.random().toString(36).slice(2));
+  // 音声用と映像用の「通り道」を最初に作っておく。
+  // 後でモードを変えても、中身(マイク/カメラ)を入れ替えるだけで済む。
+  audioTx = pc.addTransceiver("audio", { direction: "sendrecv" });
+  videoTx = pc.addTransceiver("video", { direction: "sendrecv" });
+  await applyLocalTracks();
+  await sendOffer();
+}
+
+async function sendOffer(opts) {
+  const offer = await pc.createOffer(opts);
+  await pc.setLocalDescription(offer);
+  send({ t: "desc", pcId, d: pc.localDescription.toJSON() });
+}
+
+async function restartIce() {
+  try { await sendOffer({ iceRestart: true }); } catch (e) { console.warn(e); }
+}
+
+async function onRemoteDesc(m) {
+  if (m.d.type === "offer") {
+    if (!pc || m.pcId !== pcId) makePC(m.pcId);
+    await pc.setRemoteDescription(m.d);
+    for (const t of pc.getTransceivers()) {
+      t.direction = "sendrecv";
+      if (t.receiver.track.kind === "audio") audioTx = t; else videoTx = t;
+    }
+    await applyLocalTracks();
+    const ans = await pc.createAnswer();
+    await pc.setLocalDescription(ans);
+    send({ t: "desc", pcId, d: pc.localDescription.toJSON() });
+  } else if (m.d.type === "answer") {
+    if (!pc || m.pcId !== pcId) return;
+    await pc.setRemoteDescription(m.d);
+  }
+  for (const c of pendingCands) await pc.addIceCandidate(c).catch((e) => console.warn(e));
+  pendingCands = [];
+}
+
+async function applyLocalTracks() {
+  const a = localStream ? localStream.getAudioTracks()[0] || null : null;
+  const v = localStream ? localStream.getVideoTracks()[0] || null : null;
+  if (audioTx) await audioTx.sender.replaceTrack(a).catch((e) => console.warn(e));
+  if (videoTx) await videoTx.sender.replaceTrack(v).catch((e) => console.warn(e));
+}
+
+// ---------------- 自分のマイク・カメラ ----------------
+function setAudioSession(mode) {
+  // iPhone(Safari)向け: 文字モードは「再生専用」にして、マイクを有効にしない
+  try {
+    if (navigator.audioSession) navigator.audioSession.type = mode === "text" ? "playback" : "play-and-record";
+  } catch (_) {}
+}
+
+function stopLocal() {
+  if (localStream) localStream.getTracks().forEach((t) => t.stop());
+  localStream = null;
+  $("localVideo").srcObject = null;
+}
+
+async function prepareLocalMedia(mode) {
+  stopLocal();
+  setAudioSession(mode);
+  if (mode === "text") return true;   // 文字モード: マイクもカメラも一切使わない
+  try {
+    localStream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      video: mode === "video" ? { facingMode: facing, width: { ideal: 640 }, height: { ideal: 480 } } : false,
+    });
+    localStream.getAudioTracks().forEach((t) => (t.enabled = micOn));
+    if (mode === "video") {
+      $("localVideo").srcObject = localStream;
+      $("localVideo").play().catch(() => {});
+    }
+    return true;
+  } catch (e) {
+    console.warn(e);
+    alert("マイク/カメラが使えませんでした。文字モードで参加します。\n(Safari の設定でマイク・カメラを「許可」にしてね)");
+    setAudioSession("text");
+    return false;
+  }
+}
+
+async function switchMode(m) {
+  if (m === myMode) return;
+  const ok = await prepareLocalMedia(m);
+  myMode = ok ? m : "text";
+  localStorage.setItem(APP + "-mode", myMode);
+  // 文字モードに切り替えたときは、念のため相手の声を止める(スピーカーから出ないように)
+  if (myMode === "text") listenOn = false;
+  applyListen();
+  await applyLocalTracks();
+  send({ t: "mode", mode: myMode });
+  updateUI();
+}
+
+// ---------------- 相手の声の再生 ----------------
+function applyListen() {
+  const a = $("remoteAudio");
+  a.muted = !listenOn;
+  if (listenOn) a.play().catch(() => {});
+}
+
+$("listenBtn").onclick = () => {
+  if (!listenOn && myMode === "text" &&
+      !confirm("🎧 イヤホン(ヘッドホン)をつけていますか?\nつけていないと、スマホのスピーカーから相手の声が出ます。")) return;
+  listenOn = !listenOn;
+  applyListen();
+  updateUI();
+};
+$("earOkBtn").onclick = () => { listenOn = true; applyListen(); updateUI(); };
+
+$("micBtn").onclick = () => {
+  micOn = !micOn;
+  if (localStream) localStream.getAudioTracks().forEach((t) => (t.enabled = micOn));
+  updateUI();
+};
+$("flipBtn").onclick = async () => {
+  facing = facing === "user" ? "environment" : "user";
+  await prepareLocalMedia("video");
+  await applyLocalTracks();
+  updateUI();
+};
+$("modeSeg").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (b) switchMode(b.dataset.mode);
+});
+
+// ---------------- チャット ----------------
+const CHIPS = ["笑", "うんうん", "わかる", "それな", "え!?", "まじか", "👍", "😂", "おやすみ"];
+CHIPS.forEach((s) => {
+  const b = document.createElement("button");
+  b.type = "button"; b.textContent = s;
+  b.onclick = () => sendChat(s);
+  $("chips").appendChild(b);
+});
+
+$("composer").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const v = $("msgIn").value;
+  if (!v.trim()) return;
+  sendChat(v);
+  $("msgIn").value = "";
+});
+let lastTypingSent = 0;
+$("msgIn").addEventListener("input", () => {
+  if (Date.now() - lastTypingSent > 2000) { lastTypingSent = Date.now(); send({ t: "typing" }); }
+});
+
+function sendChat(text) {
+  if (!conn || !conn.open) { sysMsg("まだ相手がいないので送れません。"); return; }
+  const ts = Date.now();
+  send({ t: "chat", text, ts });
+  addMsg(text, true, ts);
+}
+
+function addMsg(text, mine, ts) {
+  const box = $("chat");
+  const near = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+  const div = document.createElement("div");
+  div.className = "msg " + (mine ? "mine" : "theirs");
+  div.textContent = text;
+  const t = document.createElement("time");
+  t.textContent = fmtTime(ts);
+  div.appendChild(t);
+  box.appendChild(div);
+  if (near || mine) box.scrollTop = box.scrollHeight;
+  if (!mine && document.hidden) { unread++; document.title = "(" + unread + ") ひそひそ電話"; }
+}
+
+function sysMsg(text) {
+  const div = document.createElement("div");
+  div.className = "sys";
+  div.textContent = text;
+  $("chat").appendChild(div);
+  $("chat").scrollTop = $("chat").scrollHeight;
+}
+
+let typingTimer = null;
+function showTyping() {
+  $("typing").textContent = (partnerName || "相手") + "さんが入力中…";
+  clearTimeout(typingTimer);
+  typingTimer = setTimeout(() => ($("typing").textContent = ""), 3000);
+}
+
+// ---------------- 画面の表示更新 ----------------
+function setStatus(text, on) {
+  $("statusText").textContent = text;
+  $("status").classList.toggle("on", !!on);
+}
+
+function updateUI() {
+  const connected = conn && conn.open;
+  if (connected) {
+    let s = (partnerName || "相手") + "さんとつながっています";
+    if (pc && pc.connectionState !== "connected" && (myMode !== "text" || partnerMode !== "text")) s += "(音声準備中…)";
+    setStatus(s, true);
+  }
+  $("partnerMode").textContent = connected && partnerMode ? "相手: " + MODE_LABEL[partnerMode] : "";
+
+  document.querySelectorAll("#modeSeg button").forEach((b) => b.classList.toggle("sel", b.dataset.mode === myMode));
+  $("micBtn").classList.toggle("hidden", myMode === "text");
+  $("micBtn").classList.toggle("off", !micOn);
+  $("micBtn").textContent = micOn ? "🎙️ マイク ON" : "🔇 マイク OFF";
+  $("flipBtn").classList.toggle("hidden", myMode !== "video");
+
+  $("listenBtn").classList.toggle("on", listenOn);
+  $("listenBtn").textContent = listenOn ? "🎧 声を聞く: ON" : "🎧 声を聞く: OFF";
+
+  const partnerTalks = connected && (partnerMode === "voice" || partnerMode === "video");
+  $("earBanner").classList.toggle("hidden", !(partnerTalks && !listenOn));
+
+  const showRemote = connected && partnerMode === "video";
+  const showLocal = myMode === "video";
+  $("remoteVideo").classList.toggle("hidden", !showRemote);
+  $("localVideo").classList.toggle("hidden", !showLocal);
+  $("localVideo").classList.toggle("back", facing !== "user");
+  $("videos").classList.toggle("show", showRemote || showLocal);
+  $("videos").classList.toggle("selfonly", showLocal && !showRemote);
+}
+
+// ---------------- その他 ----------------
+$("shareBtn").onclick = async () => {
+  const url = location.origin + location.pathname + "#room=" + encodeURIComponent(room);
+  try {
+    if (navigator.share) await navigator.share({ title: "ひそひそ電話", text: "ここに来てね", url });
+    else { await navigator.clipboard.writeText(url); sysMsg("招待リンクをコピーしました"); }
+  } catch (_) {}
+};
+
+$("leaveBtn").onclick = () => {
+  if (!confirm("退出しますか?")) return;
+  left = true;
+  try { if (conn) conn.close(); } catch (_) {}
+  closePC();
+  stopLocal();
+  try { if (peer) peer.destroy(); } catch (_) {}
+  location.reload();
+};
+
+async function keepScreenOn() {
+  // 通話中に画面が消えて切れないようにする(対応している端末のみ)
+  try { if ("wakeLock" in navigator) wakeLock = await navigator.wakeLock.request("screen"); } catch (_) {}
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) return;
+  unread = 0; document.title = "ひそひそ電話";
+  if ($("room").classList.contains("hidden")) return;
+  keepScreenOn();
+  if (peer && peer.disconnected && !peer.destroyed) { try { peer.reconnect(); } catch (_) {} }
+  if (myNum === 2 && !(conn && conn.open)) scheduleRetry();
+  applyListen();
+});
+
+window.addEventListener("pagehide", () => { try { if (peer) peer.destroy(); } catch (_) {} });
+</script>
+</body>
+</html>
